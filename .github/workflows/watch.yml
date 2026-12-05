@@ -90,12 +90,3 @@ jobs:
               }
             }
             core.info(`${report.changed.length} changed, ${report.unreachable.length} unreachable`);
-
-  notify:
-    name: notify
-    needs: [watch, issues]
-    if: failure() && github.event_name == 'schedule'
-    permissions:
-      issues: write # open or update the failure issue
-    # actionlint 1.7.12 does not read the newer $/ form zizmor asks for.
-    uses: ./.github/workflows/ci-failure.yml # zizmor: ignore[self-repository]

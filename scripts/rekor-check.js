@@ -81,6 +81,19 @@ function foundIndexes(text) {
     .map((line) => JSON.parse(line).Index);
 }
 
+/**
+ * How many entries the log grew since the checkpoint rekor-monitor saved (the last line of its
+ * file, newlines written as "\\n", the size on the second line), or null without a checkpoint.
+ */
+function backlog(checkpointText, treeSize) {
+  const last = checkpointText.trim().split("\n").pop();
+  if (!last) return null;
+  const size = Number(last.split("\\n")[1]);
+  if (!Number.isSafeInteger(size)) throw new Error("the saved checkpoint has no tree size");
+  if (treeSize < size) throw new Error("the log is smaller than the saved checkpoint (a new shard?)");
+  return treeSize - size;
+}
+
 async function main(env, io) {
   let text = "";
   try {
@@ -105,6 +118,34 @@ async function main(env, io) {
 
 if (require.main === module && process.argv[2] === "subject") {
   process.stdout.write(subjectPattern(process.argv[3]));
+} else if (require.main === module && process.argv[2] === "behind") {
+  // rekor-monitor reads ten entries per request, one request at a time, and saves its checkpoint
+  // only at the end: a run given more than it can search before its time limit is cut off, saves
+  // nothing, and the next run starts further behind. Refuse such a run at once, with the numbers.
+  const [, , , file, most] = process.argv;
+  let text = "";
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch {
+    // no checkpoint yet: the monitor only saves one
+  }
+  fetch("https://rekor.sigstore.dev/api/v1/log")
+    .then((res) => (res.ok ? res.json() : Promise.reject(new Error("Rekor answered " + res.status))))
+    .then((log) => {
+      const behind = backlog(text, log.treeSize);
+      console.log("Rekor: " + (behind === null ? "no checkpoint yet" : behind + " entries since the checkpoint"));
+      if (behind !== null && behind > Number(most)) {
+        console.log(
+          "::error::The monitor is " + behind + " entries behind; one run searches about " + most +
+            ". It cannot catch up, so the log since its checkpoint is unwatched."
+        );
+        process.exit(1);
+      }
+    })
+    .catch((error) => {
+      console.error(error);
+      process.exit(1);
+    });
 } else if (require.main === module) {
   const json = async (url, headers) => {
     const res = await fetch(url, { headers });
@@ -129,4 +170,4 @@ if (require.main === module && process.argv[2] === "subject") {
   });
 }
 
-module.exports = { runUri, certificateOf, problem, foundIndexes, main, subjectPattern };
+module.exports = { runUri, certificateOf, problem, foundIndexes, main, subjectPattern, backlog };

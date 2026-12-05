@@ -112,12 +112,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: git -C site push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:gh-pages
-
-  notify:
-    name: notify
-    needs: [build, resign]
-    if: failure() && github.event_name == 'schedule'
-    permissions:
-      issues: write # open or update the failure issue
-    # actionlint 1.7.12 does not read the newer $/ form zizmor asks for.
-    uses: ./.github/workflows/ci-failure.yml # zizmor: ignore[self-repository]

@@ -111,12 +111,3 @@ jobs:
           REPO: ${{ github.repository }}
           BASE: ${{ github.event.repository.default_branch }}
         run: bash scripts/open-bump-prs.sh
-
-  notify:
-    name: notify
-    needs: [build, bump]
-    if: failure() && github.event_name == 'schedule'
-    permissions:
-      issues: write # open or update the failure issue
-    # actionlint 1.7.12 does not read the newer $/ form zizmor asks for.
-    uses: ./.github/workflows/ci-failure.yml # zizmor: ignore[self-repository]

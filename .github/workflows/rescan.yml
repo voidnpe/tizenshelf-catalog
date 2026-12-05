@@ -93,12 +93,3 @@ jobs:
             }
             if (report.unfetched.length) core.warning(`Not fetched: ${report.unfetched.join(', ')}`);
             core.info(`${report.matches.length} packages matched`);
-
-  notify:
-    name: notify
-    needs: [rescan, issues]
-    if: failure() && github.event_name == 'schedule'
-    permissions:
-      issues: write # open or update the failure issue
-    # actionlint 1.7.12 does not read the newer $/ form zizmor asks for.
-    uses: ./.github/workflows/ci-failure.yml # zizmor: ignore[self-repository]

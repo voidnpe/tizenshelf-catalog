@@ -44,6 +44,11 @@ jobs:
           path: checkpoint_log.txt
           key: rekor-checkpoint-${{ github.run_id }}
           restore-keys: rekor-checkpoint-
+      # A run with more to search than fits in its time limit is cut off and saves no checkpoint, so
+      # every later run starts further behind (every run from 2026-12-02 on, cancelled after 45
+      # minutes). About 0.3 s per request of ten entries is 40000 entries in 20 minutes.
+      - name: Refuse a backlog one run cannot search
+        run: node scripts/rekor-check.js behind checkpoint_log.txt 40000
       - name: Search the log since the last run
         env:
           REPO: ${{ github.repository }}
@@ -58,8 +63,15 @@ jobs:
             "outputIdentities: $PWD/found.json" \
             'outputIdentitiesFormat: json')
           cd .rekor-monitor
+          # The monitor exits 0 after an error it only prints; such a run searched nothing.
+          status=0
           go run ./cmd/rekor_monitor --file "$GITHUB_WORKSPACE/checkpoint_log.txt" --once=true \
-            --user-agent "tizenshelf-catalog-rekor-monitor" --config "$config"
+            --user-agent "tizenshelf-catalog-rekor-monitor" --config "$config" 2> "$RUNNER_TEMP/monitor.err" || status=$?
+          cat "$RUNNER_TEMP/monitor.err" >&2
+          if [ "$status" -ne 0 ] || grep -qE '^(error|failed)|failed to|must be less' "$RUNNER_TEMP/monitor.err"; then
+            echo "::error::The Rekor monitor did not finish its search."
+            exit 1
+          fi
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: checkpoint_log.txt

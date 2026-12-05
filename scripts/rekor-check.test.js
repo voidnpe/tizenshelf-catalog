@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const { runUri, problem, foundIndexes, main, subjectPattern } = require("./rekor-check.js");
+const { runUri, problem, foundIndexes, main, subjectPattern, backlog } = require("./rekor-check.js");
 
 const REPO = "tizenshelf/tizenshelf-catalog";
 const RUN = `https://github.com/${REPO}/actions/runs/42/attempts/1`;
@@ -78,4 +78,12 @@ test("the monitor searches only the identities a TV trusts, not scorecard or ano
   assert.doesNotMatch(base + "scorecard.yml@refs/heads/main", subject);
   assert.doesNotMatch(base + "publish.yml@refs/heads/other", subject);
   assert.doesNotMatch(`https://github.com/tizenshelfXtizenshelf-catalog/.github/workflows/publish.yml@refs/heads/main`, subject);
+});
+
+test("the backlog is the log's growth since the saved checkpoint", () => {
+  const checkpoint = (size) => `rekor.sigstore.dev - 1193050959916656506\\n${size}\\nroot=\\n\\n— rekor.sigstore.dev sig\\n`;
+  assert.equal(backlog(checkpoint(100) + "\n" + checkpoint(4099678158) + "\n", 4148013467), 48335309);
+  assert.equal(backlog("", 5), null);
+  assert.throws(() => backlog(checkpoint(10), 5), /new shard/);
+  assert.throws(() => backlog("garbage\n", 5), /no tree size/);
 });
